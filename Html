@@ -1,0 +1,319 @@
+
+<style>
+.vd { padding: 1rem 0; font-family: var(--font-sans); }
+.vd-head { text-align: center; margin-bottom: 1rem; }
+.vd-head p { font-size: 12px; color: var(--color-text-tertiary); margin-top: 3px; }
+.vd-head h2 { font-size: 16px; font-weight: 500; color: var(--color-text-primary); margin: 0; }
+.vd-box { background: var(--color-background-secondary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); overflow: hidden; margin-bottom: 1rem; }
+svg.vd-svg { display: block; width: 100%; height: auto; }
+.click-zone { cursor: pointer; pointer-events: all; }
+.fill-lyr { pointer-events: none; opacity: 0; transition: opacity 0.22s ease; }
+.circ-stroke { fill: none; pointer-events: none; }
+.u-rect { pointer-events: none; }
+.set-lbl { font-style: italic; pointer-events: none; }
+.vd-expr-box { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1.25rem 1.5rem; text-align: center; margin-bottom: 1rem; }
+.vd-expr-cap { font-size: 11px; font-weight: 500; color: var(--color-text-tertiary); letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 6px; }
+#vd-expr { font-family: var(--font-serif, Georgia, serif); font-size: 2.1rem; font-style: italic; color: var(--color-text-primary); transition: opacity 0.18s ease, transform 0.18s ease; display: inline-block; }
+#vd-expr sup { font-size: 0.85rem; font-style: normal; vertical-align: super; line-height: 0; }
+.vd-legend { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 0.75rem; }
+.lg-chip { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-secondary); padding: 4px 10px; background: var(--color-background-secondary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s; user-select: none; }
+.lg-chip:hover { color: var(--color-text-primary); border-color: var(--color-border-secondary); }
+.lg-chip.on { color: var(--color-text-primary); border-color: var(--color-border-secondary); font-weight: 500; }
+.lg-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.vd-ctrl { text-align: center; }
+.vd-btn { font-family: var(--font-sans); font-size: 12px; background: transparent; border: 0.5px solid var(--color-border-tertiary); color: var(--color-text-secondary); padding: 5px 14px; border-radius: var(--border-radius-md); cursor: pointer; transition: all 0.15s; }
+.vd-btn:hover { border-color: var(--color-border-secondary); color: var(--color-text-primary); }
+.vd-tooltip { position: absolute; background: var(--color-background-primary); border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); padding: 4px 8px; font-size: 11px; color: var(--color-text-secondary); pointer-events: none; opacity: 0; transition: opacity 0.1s; white-space: nowrap; z-index: 10; }
+.vd-svg-wrap { position: relative; }
+</style>
+
+<h2 class="sr-only">Venn Diagram Labeler — click regions of the two-circle Venn diagram to toggle their selection and view the corresponding set notation expression below</h2>
+
+<div class="vd">
+  <div class="vd-head">
+    <h2>Venn Diagram Labeler</h2>
+    <p>Click any region to toggle selection</p>
+  </div>
+
+  <div class="vd-box vd-svg-wrap">
+    <div class="vd-tooltip" id="vd-tip"></div>
+    <svg class="vd-svg" viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <!--
+          Geometry
+          Circle A: cx=220 cy=180 r=130  Circle B: cx=380 cy=180 r=130
+          d=160, r=130 → y_half = sqrt(130²−80²) = sqrt(10500) ≈ 102.5
+          Intersection vertices: (300, 77.5) and (300, 282.5)
+        -->
+        <path id="lens" d="M 300,77.5 A 130,130 0 0,1 300,282.5 A 130,130 0 0,1 300,77.5 Z"/>
+
+        <!-- Mask: outside = inside universal rect, outside both circles -->
+        <mask id="m-out">
+          <rect x="20" y="20" width="560" height="320" fill="white"/>
+          <circle cx="220" cy="180" r="130" fill="black"/>
+          <circle cx="380" cy="180" r="130" fill="black"/>
+        </mask>
+
+        <!-- Mask: A-only = circle A minus intersection lens -->
+        <mask id="m-a">
+          <circle cx="220" cy="180" r="130" fill="white"/>
+          <use href="#lens" fill="black"/>
+        </mask>
+
+        <!-- Mask: B-only = circle B minus intersection lens -->
+        <mask id="m-b">
+          <circle cx="380" cy="180" r="130" fill="white"/>
+          <use href="#lens" fill="black"/>
+        </mask>
+      </defs>
+
+      <!-- Universal set background -->
+      <rect x="20" y="20" width="560" height="320" rx="4"
+            fill="none" stroke-width="1.5" class="u-rect"
+            style="stroke: var(--color-border-tertiary);"/>
+
+      <!-- === Colored fill layers (toggled via JS opacity) === -->
+      <!-- Amber: outside (A∪B)ᶜ -->
+      <rect id="fl-out" x="20" y="20" width="560" height="320"
+            fill="#EF9F27" fill-opacity="0.28" mask="url(#m-out)" class="fill-lyr"/>
+
+      <!-- Coral: A only = A∩Bᶜ -->
+      <circle id="fl-a" cx="220" cy="180" r="130"
+              fill="#D85A30" fill-opacity="0.32" mask="url(#m-a)" class="fill-lyr"/>
+
+      <!-- Blue: B only = Aᶜ∩B -->
+      <circle id="fl-b" cx="380" cy="180" r="130"
+              fill="#378ADD" fill-opacity="0.32" mask="url(#m-b)" class="fill-lyr"/>
+
+      <!-- Purple: intersection A∩B -->
+      <use id="fl-i" href="#lens" fill="#7F77DD" fill-opacity="0.4" class="fill-lyr"/>
+
+      <!-- Circle outlines (drawn after fills, before labels) -->
+      <circle cx="220" cy="180" r="130" stroke-width="1.5" class="circ-stroke"
+              style="stroke: var(--color-border-secondary);"/>
+      <circle cx="380" cy="180" r="130" stroke-width="1.5" class="circ-stroke"
+              style="stroke: var(--color-border-secondary);"/>
+
+      <!-- Diagram labels -->
+      <text x="42" y="48" font-size="13" class="set-lbl"
+            style="fill: var(--color-text-tertiary); font-family: var(--font-serif, Georgia, serif);">U</text>
+      <text x="124" y="97" font-size="30" font-weight="500" class="set-lbl"
+            style="fill: var(--color-text-secondary); font-family: var(--font-serif, Georgia, serif);">A</text>
+      <text x="455" y="97" font-size="30" font-weight="500" class="set-lbl"
+            style="fill: var(--color-text-secondary); font-family: var(--font-serif, Georgia, serif);">B</text>
+
+      <!--
+        === Click zones ===
+        DOM order = z-order. Last = topmost for hit testing.
+        rect → circleA → circleB → lens
+
+        Intersection of two circles IS the lens → no ambiguity:
+        any point inside both circles is inside the lens shape,
+        so the lens element (topmost) always wins there.
+        A-only points are inside circleA but outside circleB → circleA wins.
+        B-only points are outside circleA → circleB wins.
+        Outside points miss all circles → rect wins.
+      -->
+      <rect id="cz-out" x="20" y="20" width="560" height="320"
+            fill="transparent" pointer-events="all"
+            class="click-zone" data-region="out" data-label="Outside (A ∪ B)ᶜ"/>
+
+      <circle id="cz-a" cx="220" cy="180" r="130"
+              fill="transparent" pointer-events="all"
+              class="click-zone" data-region="a" data-label="A only (A ∩ Bᶜ)"/>
+
+      <circle id="cz-b" cx="380" cy="180" r="130"
+              fill="transparent" pointer-events="all"
+              class="click-zone" data-region="b" data-label="B only (Aᶜ ∩ B)"/>
+
+      <use id="cz-i" href="#lens"
+           fill="transparent" pointer-events="all"
+           class="click-zone" data-region="i" data-label="Intersection (A ∩ B)"/>
+    </svg>
+  </div>
+
+  <!-- Expression output -->
+  <div class="vd-expr-box">
+    <div class="vd-expr-cap">Selected set expression</div>
+    <div id="vd-expr">U<sup>c</sup></div>
+  </div>
+
+  <!-- Legend: also clickable -->
+  <div class="vd-legend">
+    <div class="lg-chip" data-region="out">
+      <span class="lg-dot" style="background:#EF9F27;"></span>Outside
+    </div>
+    <div class="lg-chip" data-region="a">
+      <span class="lg-dot" style="background:#D85A30;"></span>A only
+    </div>
+    <div class="lg-chip" data-region="b">
+      <span class="lg-dot" style="background:#378ADD;"></span>B only
+    </div>
+    <div class="lg-chip" data-region="i">
+      <span class="lg-dot" style="background:#7F77DD;"></span>A ∩ B
+    </div>
+  </div>
+
+  <div class="vd-ctrl">
+    <button class="vd-btn" id="vd-reset">Clear all</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// SECTION 1 — STATE
+// Four boolean flags, one per atomic region.
+// ============================================================
+const S = { out: false, a: false, b: false, i: false };
+
+// ============================================================
+// SECTION 2 — EXPRESSION LOGIC
+//
+// Encode selection as a 4-bit mask:
+//   bit 0 (1)  out  →  (A∪B)ᶜ  = Aᶜ∩Bᶜ
+//   bit 1 (2)  a    →  A∩Bᶜ
+//   bit 2 (4)  b    →  Aᶜ∩B
+//   bit 3 (8)  i    →  A∩B
+//
+// The selected set is the union of all chosen atomic regions.
+// Apply set-theoretic simplification to canonical form:
+//
+//  {out,a}    = (Aᶜ∩Bᶜ)∪(A∩Bᶜ) = Bᶜ·(Aᶜ∪A) = Bᶜ
+//  {out,b}    = (Aᶜ∩Bᶜ)∪(Aᶜ∩B) = Aᶜ·(Bᶜ∪B) = Aᶜ
+//  {a,b}      = (A∩Bᶜ)∪(Aᶜ∩B) = A△B (symmetric difference)
+//  {out,a,b}  = Bᶜ∪(Aᶜ∩B) = (Bᶜ∪Aᶜ)∩U = (A∩B)ᶜ
+//  {a,i}      = A∩(Bᶜ∪B) = A
+//  {b,i}      = (Aᶜ∪A)∩B = B
+//  {out,a,i}  = A∪(Aᶜ∩Bᶜ) = (A∪Aᶜ)∩(A∪Bᶜ) = A∪Bᶜ
+//  {out,b,i}  = B∪(Aᶜ∩Bᶜ) = (B∪Bᶜ)∩(B∪Aᶜ) = Aᶜ∪B
+//  {a,b,i}    = (A△B)∪(A∩B) = A∪B
+// ============================================================
+const EXPR = {
+  0b0000: 'U<sup>c</sup>',
+  0b0001: '(A &cup; B)<sup>c</sup>',
+  0b0010: 'A &cap; B<sup>c</sup>',
+  0b0011: 'B<sup>c</sup>',
+  0b0100: 'A<sup>c</sup> &cap; B',
+  0b0101: 'A<sup>c</sup>',
+  0b0110: 'A &#x25B3; B',
+  0b0111: '(A &cap; B)<sup>c</sup>',
+  0b1000: 'A &cap; B',
+  0b1001: '(A &cap; B) &cup; (A &cup; B)<sup>c</sup>',
+  0b1010: 'A',
+  0b1011: 'A &cup; B<sup>c</sup>',
+  0b1100: 'B',
+  0b1101: 'A<sup>c</sup> &cup; B',
+  0b1110: 'A &cup; B',
+  0b1111: 'U'
+};
+
+function getMask() {
+  return (S.out?1:0) | (S.a?2:0) | (S.b?4:0) | (S.i?8:0);
+}
+
+// ============================================================
+// SECTION 3 — RENDERING
+// ============================================================
+const fills = {
+  out: document.getElementById('fl-out'),
+  a:   document.getElementById('fl-a'),
+  b:   document.getElementById('fl-b'),
+  i:   document.getElementById('fl-i')
+};
+const exprEl  = document.getElementById('vd-expr');
+const tipEl   = document.getElementById('vd-tip');
+let   rafId   = null;
+
+function renderDiagram() {
+  for (const r in S) {
+    fills[r].style.opacity = S[r] ? '1' : '0';
+  }
+}
+
+function renderExpression() {
+  if (rafId) cancelAnimationFrame(rafId);
+  exprEl.style.opacity = '0';
+  exprEl.style.transform = 'translateY(5px)';
+  rafId = requestAnimationFrame(() => {
+    exprEl.innerHTML = EXPR[getMask()];
+    exprEl.style.opacity = '1';
+    exprEl.style.transform = 'translateY(0)';
+    rafId = null;
+  });
+}
+
+function renderLegend() {
+  document.querySelectorAll('.lg-chip').forEach(el => {
+    el.classList.toggle('on', S[el.dataset.region]);
+  });
+}
+
+function render() {
+  renderDiagram();
+  renderExpression();
+  renderLegend();
+}
+
+// ============================================================
+// SECTION 4 — INTERACTION HANDLING
+// ============================================================
+function toggle(region) {
+  S[region] = !S[region];
+  render();
+}
+
+// SVG click zones
+document.querySelectorAll('.click-zone').forEach(el => {
+  const r = el.dataset.region;
+
+  el.addEventListener('click', e => {
+    e.stopPropagation();
+    toggle(r);
+  });
+
+  el.addEventListener('mouseover', e => {
+    if (!S[r]) fills[r].style.opacity = '0.45';
+    tipEl.textContent = el.dataset.label;
+    tipEl.style.opacity = '1';
+    moveTip(e);
+  });
+
+  el.addEventListener('mousemove', moveTip);
+
+  el.addEventListener('mouseout', () => {
+    if (!S[r]) fills[r].style.opacity = '0';
+    tipEl.style.opacity = '0';
+  });
+});
+
+function moveTip(e) {
+  const box = document.querySelector('.vd-svg-wrap').getBoundingClientRect();
+  let x = e.clientX - box.left + 10;
+  let y = e.clientY - box.top  - 28;
+  if (x + 160 > box.width) x -= 170;
+  tipEl.style.left = x + 'px';
+  tipEl.style.top  = y + 'px';
+}
+
+// Legend chips act as clickable shortcuts
+document.querySelectorAll('.lg-chip').forEach(el => {
+  el.addEventListener('click', () => toggle(el.dataset.region));
+});
+
+// Reset
+document.getElementById('vd-reset').addEventListener('click', () => {
+  for (const k in S) S[k] = false;
+  render();
+});
+
+// ============================================================
+// SECTION 5 — INIT
+// ============================================================
+exprEl.style.transition = 'none';
+exprEl.style.opacity    = '1';
+exprEl.style.transform  = 'none';
+render();
+requestAnimationFrame(() => {
+  exprEl.style.transition = 'opacity 0.18s ease, transform 0.18s ease';
+});
+</script>
